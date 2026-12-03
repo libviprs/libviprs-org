@@ -445,7 +445,21 @@ test('the_libviprs_page_publishes_no_number_that_is_not_generated', () => {
   assert(fs.existsSync(historyPath), 'benchmarks/history.json is missing, so the page has nothing to be generated from');
   const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
   assert(Array.isArray(history) && history.length > 0, 'benchmarks/history.json holds no runs');
-  for (const run of history) {
+  // The page draws a family's sweep (a run that reports one of its headline keys) and the PVec row.
+  // The writer sweeps in the same file have no section on the page, so naming them is not what
+  // "generated from an archived run" can ask of it. benchmarks/tools/render-latest.test.mjs filters
+  // the same way (libviprs-bench#143).
+  const benchConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'benchmarks', 'tools', 'config.json'), 'utf8'));
+  const drawn = (run) => {
+    const fam = benchConfig.families && benchConfig.families[run.family];
+    const samples = run.samples || [];
+    const sweep = !!fam && fam.headlineKeys.some((k) => samples.some((s) => s.key === k));
+    const pvecRow = !!benchConfig.pvec && samples.some((s) => benchConfig.pvec.order.includes(s.series));
+    return sweep || pvecRow;
+  };
+  const drawnRuns = history.filter(drawn);
+  assert(drawnRuns.length > 0, 'no run in benchmarks/history.json is one the page draws, so the loop below would check nothing');
+  for (const run of drawnRuns) {
     // The importer carries the producer's own integrity block through, so the
     // document digest lives at integrity.document; the flat spelling is what a
     // history written before that block was carried has. Reading only one of
